@@ -105,8 +105,20 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute
 /* job page */
 .info{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 18px;margin-top:8px}
 .info div b{display:block;font-size:13px;color:var(--muted);font-weight:500}
-.sched{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-items:end}
+.sched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 .sched .wide{grid-column:1/-1}
+.sched label{min-width:0}
+/* iPhone date/time fields have a built-in minimum width that pushes them out of the box: reset it */
+.sched input{min-width:0;max-width:100%;display:block;-webkit-appearance:none;appearance:none;min-height:48px;background:#fff;text-align:right;font-size:16px}
+.sched input::-webkit-date-and-time-value{text-align:right;margin:0}
+.sched input::-webkit-calendar-picker-indicator{opacity:.6}
+/* loading placeholders (instead of zeros) */
+.sk{display:block;border-radius:12px;background:linear-gradient(90deg,#eef6f1 25%,#f8fcf9 50%,#eef6f1 75%);background-size:200% 100%;animation:shim 1.2s ease-in-out infinite}
+@keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
+.sk.t{height:34px;width:60%;margin-bottom:6px}.sk.l{height:14px;width:80%}
+.sk.row{height:40px;margin:10px 0}
+.updating{display:inline-block;width:14px;height:14px;border:2px solid var(--sky2);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
 /* installer form (same look as the production floor) */
 .sheet{background:#fff;color:#0f2f35;border:1px solid var(--line);border-radius:10px;padding:18px}
 .sheet .noimg,.sheet button,.sheet input{display:none!important}
@@ -162,24 +174,33 @@ const winsChip=j=>winsTxt(j)?`<span class="wins">${winsTxt(j)}</span>`:'';
 const IC_PHONE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
 const IC_WA='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.4-.3z"/></svg>';
 
+/* the last list is kept on the phone, so the app opens instantly and refreshes quietly behind it */
+const LSD='gali-inst-data';
+function saveCache(){try{localStorage.setItem(LSD,JSON.stringify({jobs:D.jobs,sched:D.sched,at:loadedAt}))}catch(e){}}
+function readCache(){try{const c=JSON.parse(localStorage.getItem(LSD)||'null');if(c&&Array.isArray(c.jobs)){D={jobs:c.jobs,sched:c.sched||{}};loadedAt=c.at||1;const lj=D.jobs.find(x=>x.logo);if(lj)LOGO=lj.logo}}catch(e){}}
+function setBusy(b){busy=b;const r=$('#reload');if(r)r.innerHTML=b?'<span class="updating"></span>':'רענון'}
 async function load(silent){
   if(!KEY){render();return}
-  if(busy)return;busy=true;if(!silent)render();
+  if(busy)return;setBusy(true);
+  let changed=false;
   try{
     const r=await fetch(URL_+'?action=inst&key='+encodeURIComponent(KEY),{cache:'no-store'});
     const j=await r.json();
-    if(!j.ok){if(j.error==='bad_key'){KEY='';try{localStorage.removeItem(LS)}catch(e){};toast('הקוד לא נכון')}else toast('לא הצלחתי לטעון');}
-    else{D={jobs:j.jobs||[],sched:j.sched||{}};loadedAt=Date.now();const lj=D.jobs.find(x=>x.logo);if(lj)LOGO=lj.logo}
-  }catch(e){toast('אין חיבור כרגע. נסה שוב')}
-  busy=false;render();
+    if(!j.ok){if(j.error==='bad_key'){KEY='';D={jobs:[],sched:{}};loadedAt=0;try{localStorage.removeItem(LS);localStorage.removeItem(LSD)}catch(e){};toast('הקוד לא נכון');changed=true}else toast('לא הצלחתי לטעון');}
+    else{const nd={jobs:j.jobs||[],sched:j.sched||{}};changed=!loadedAt||JSON.stringify(nd)!==JSON.stringify(D);D=nd;loadedAt=Date.now();const lj=D.jobs.find(x=>x.logo);if(lj)LOGO=lj.logo;saveCache()}
+  }catch(e){if(!silent)toast('אין חיבור כרגע. מוצג המידע האחרון')}
+  setBusy(false);
+  // redraw only when something changed, and never under the installer's fingers on an order page
+  if(!KEY||!loadedAt||(changed&&(view.name==='board'||!silent)))render();
+  else{const u=$('#upd');if(u&&loadedAt)u.textContent='עודכן '+new Date(loadedAt).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}
 }
 async function post(payload){
   const r=await fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'inst',key:KEY},payload))});
-  const j=await r.json();if(!j.ok)throw new Error(j.error||'failed');D.sched=j.sched||D.sched;return j;
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'failed');D.sched=j.sched||D.sched;saveCache();return j;
 }
 
 function render(){
-  $('#hbtns').innerHTML=KEY?`<button class="btn small" id="reload">${busy?'מרענן…':'רענון'}</button>`:'';
+  $('#hbtns').innerHTML=KEY?`<button class="btn small" id="reload" aria-label="רענון">${busy?'<span class="updating"></span>':'רענון'}</button>`:'';
   const a=$('#app');
   if(!KEY){a.innerHTML=`<div class="panel" style="max-width:420px;margin:30px auto"><h1>כניסה</h1><p class="muted">הקוד שקיבלת מגלי. צריך להזין אותו רק פעם אחת בטלפון הזה.</p><form id="login" class="row"><input id="k" type="password" autocomplete="current-password" placeholder="קוד כניסה" style="flex:1"><button class="btn primary">כניסה</button></form></div>`;return}
   if(view.name==='job'){const j=D.jobs.find(x=>String(x.n)===String(view.n));if(j){a.innerHTML=jobView(j);return}view={name:'board'}}
@@ -202,7 +223,12 @@ function setupWeek(){
 }
 
 function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-d.getDay()+weekOff*7);return d}
+function skeleton(){
+  const tile='<div class="tile"><span class="sk t"></span><span class="sk l"></span></div>';
+  return `<h1>לוח שבועי</h1><div class="tiles">${tile+tile+tile}</div><div class="panel"><span class="sk t" style="width:40%"></span><span class="sk row"></span><span class="sk row"></span><span class="sk row"></span></div>`;
+}
 function boardView(){
+  if(!loadedAt)return busy?skeleton():`<h1>לוח שבועי</h1><div class="panel empty">לא הצלחתי לטעון כרגע.<div style="margin-top:10px"><button class="btn primary" id="reload2">לנסות שוב</button></div></div>`;
   const s=weekStart(),days=[...Array(7)].map((_,i)=>{const d=new Date(s);d.setDate(s.getDate()+i);return d});
   const today=isoD(new Date());
   const appts=D.jobs.filter(j=>sc(j.n).date);
@@ -218,7 +244,7 @@ function boardView(){
   <div class="week" id="week">${days.map((d,i)=>`<div class="day ${isoD(d)===today?'today':''}" data-di="${i}"><div class="dh">${DAYS[d.getDay()]}<span>${heD(isoD(d))}</span></div><div class="dl">${col(d)}</div></div>`).join('')}</div>
   <div class="dots" id="dots">${days.map((d,i)=>`<button type="button" data-dot="${i}" class="${appts.some(j=>sc(j.n).date===isoD(d))?'has':''}" aria-label="${DAYS[d.getDay()]}">${'אבגדהוש'[d.getDay()]}'</button>`).join('')}</div></div>
   ${!D.jobs.length&&!busy?'<div class="empty">אין כרגע הזמנות מוכנות להתקנה.</div>':''}
-  <p class="muted small">${loadedAt?'עודכן '+new Date(loadedAt).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):''}</p>`;
+  <p class="muted small" id="upd">${loadedAt>1?'עודכן '+new Date(loadedAt).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):''}</p>`;
 }
 
 function jobView(j){
@@ -244,7 +270,7 @@ async function makePdf(){
 
 document.addEventListener('submit',async e=>{
   e.preventDefault();
-  if(e.target.id==='login'){const k=$('#k').value.trim();if(!k)return;KEY=k;try{localStorage.setItem(LS,k)}catch(e){}load();return}
+  if(e.target.id==='login'){const k=$('#k').value.trim();if(!k)return;KEY=k;try{localStorage.setItem(LS,k)}catch(e){}start();return}
   if(e.target.id==='sch'){const b=e.target.querySelector('button.primary');b.disabled=true;b.textContent='שומר…';
     try{await post({op:'set',number:view.n,date:$('#sd').value,time:$('#st').value,note:$('#sn').value});toast('המועד נשמר ונשלח לגלי');
       const sd=new Date($('#sd').value+'T12:00'),w0=new Date();w0.setHours(12,0,0,0);w0.setDate(w0.getDate()-w0.getDay());
@@ -255,7 +281,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,a');if(!t)return;
-  if(t.id==='reload'){load();return}
+  if(t.id==='reload'||t.id==='reload2'){if(loadedAt)load(true);else start();return}
   if(t.dataset.job){view={name:'job',n:t.dataset.job};render();scrollTo(0,0);return}
   if(t.hasAttribute('data-back')){view={name:'board'};render();scrollTo(0,0);return}
   if(t.dataset.wk!=null){weekOff=t.dataset.wk==='0'?0:weekOff+(+t.dataset.wk);dayIdx=weekOff?0:new Date().getDay();render();return}
@@ -265,7 +291,9 @@ document.addEventListener('click',async e=>{
 });
 setInterval(()=>{if(!document.hidden&&KEY&&view.name==='board')load(true)},120000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY&&Date.now()-loadedAt>60000)load(true)});
-load();
+function start(){if(KEY&&!loadedAt)busy=true;render();busy=false;load(!!loadedAt)}
+if(KEY)readCache();
+start();
 </script>
 </body>
 </html>
