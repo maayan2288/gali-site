@@ -135,7 +135,9 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute
 const URL_='https://script.google.com/macros/s/AKfycbz0rkEVs4Xhs98I1V50Yr8GKuhthJ2GmLz_zCpCXvjDU_3MgRGGvZltdnZhs2dJBx0g/exec';
 const LS='gali-inst-key';
 let KEY='';try{KEY=localStorage.getItem(LS)||''}catch(e){}
-let D={jobs:[],sched:{}},view={name:'board'},weekOff=0,busy=false,loadedAt=0;
+let D={jobs:[],sched:{}},view={name:'board'},weekOff=0,busy=false,loadedAt=0,LOGO='';
+/* the floor sends the logo once (on the first job); forms point at it as src="inst-logo" */
+const withLogo=h=>String(h||'').replace(/src="inst-logo"/g,LOGO?'src="'+LOGO.replace(/"/g,'&quot;')+'"':'src="" style="display:none"');
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
@@ -153,7 +155,7 @@ async function load(silent){
     const r=await fetch(URL_+'?action=inst&key='+encodeURIComponent(KEY),{cache:'no-store'});
     const j=await r.json();
     if(!j.ok){if(j.error==='bad_key'){KEY='';try{localStorage.removeItem(LS)}catch(e){};toast('הקוד לא נכון')}else toast('לא הצלחתי לטעון');}
-    else{D={jobs:j.jobs||[],sched:j.sched||{}};loadedAt=Date.now()}
+    else{D={jobs:j.jobs||[],sched:j.sched||{}};loadedAt=Date.now();const lj=D.jobs.find(x=>x.logo);if(lj)LOGO=lj.logo}
   }catch(e){toast('אין חיבור כרגע. נסה שוב')}
   busy=false;render();
 }
@@ -213,7 +215,7 @@ function jobView(j){
    <div class="row" style="margin-top:12px">${j.phone?`<a class="btn" href="tel:${esc(j.phone)}">חיוג ללקוח</a><a class="btn" href="https://wa.me/${intl(j.phone)}" target="_blank" rel="noopener">ווטסאפ ללקוח</a>`:''}${addr?`<a class="btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">ניווט ב־Waze</a>`:''}</div></div>
   <div class="panel"><h2>מועד ההתקנה</h2><form id="sch" class="sched"><label>תאריך<input type="date" id="sd" value="${esc(s.date||'')}" required></label><label>שעה<input type="time" id="st" value="${esc(s.time||'')}"></label><label class="wide">הערה (לא חובה)<input id="sn" value="${esc(s.note||'')}" placeholder="למשל: הלקוחה ביקשה להתקשר חצי שעה לפני"></label><div class="row wide"><button class="btn primary">שמירת המועד</button>${s.date?'<button type="button" class="btn small" id="clr">ביטול המועד</button>':''}</div></form></div>
   <div class="panel"><h2>אחרי ההתקנה</h2><div class="row"><button class="btn ok" data-done="ok">הותקן, הכל תקין</button><button class="btn warn" data-done="fix">הותקן, יש תיקונים</button>${s.done?'<button class="btn small" data-done="">ביטול הסימון</button>':''}</div><label style="margin-top:10px">מה צריך לתקן? (אם יש)<input id="dn" value="${esc(s.doneNote||'')}"></label></div>
-  <div class="panel"><div class="row spread" style="margin-bottom:10px"><h2 style="margin:0">טופס מתקין</h2><button class="btn" id="pdf">הורדת PDF</button></div><div class="sheet wo inst" id="form">${j.form||'<div class="empty">אין טופס</div>'}</div></div>`;
+  <div class="panel"><div class="row spread" style="margin-bottom:10px"><h2 style="margin:0">טופס מתקין</h2><button class="btn" id="pdf">הורדת PDF</button></div><div class="sheet wo inst" id="form">${j.form?withLogo(j.form):'<div class="empty">אין טופס</div>'}</div></div>`;
 }
 
 async function makePdf(){
